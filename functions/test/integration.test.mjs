@@ -152,7 +152,10 @@ test('chat validates content, rate-limits sends, and checks clan membership', as
   await call('sendChat', aliceToken, {text: 'hello world', channel: 'global'});
   await assert.rejects(call('sendChat', aliceToken, {text: 'spam', channel: 'global'}));
   await assert.rejects(call('sendChat', bobToken, {text: 'no clan', channel: 'clan_not-a-member'}));
+  // Rejected private-channel attempts and malformed requests must not consume cooldown.
+  await assert.rejects(call('sendChat', bobToken, {text: '/unknown', channel: 'global'}));
   await assert.rejects(call('sendChat', bobToken, {text: 'x'.repeat(501), channel: 'global'}));
+  await call('sendChat', bobToken, {text: 'global after rejected requests', channel: 'global'});
   await new Promise((resolve) => setTimeout(resolve, 1600));
   await call('sendChat', aliceToken, {text: '/roll', channel: 'global'});
   const messages = await adminDb.collection('mensajes').where('channel', '==', 'global').get();
