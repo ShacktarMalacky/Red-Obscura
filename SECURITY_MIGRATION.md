@@ -6,6 +6,10 @@ This change moves authoritative game writes out of the browser. Firestore client
 
 Mission documents must declare the server-verified action(s) that advance them in an `eventos` array. Supported events in this migration are `mine`, `upgrade`, and `claimNode`. Do not assign an event by guessing from a title or description: review each mission's intended gameplay, then set the mapping. Missions without a configured event remain visible but cannot progress.
 
+## Chat authorization and cooldown
+
+The `sendChat` callable validates the channel and command before reserving the sender cooldown. For clan channels, it reads the player and clan membership and creates the message in the same Firestore transaction. This prevents a request from consuming cooldown when it is rejected and closes the race where a player could leave a clan after authorization but before the message write.
+
 ## Existing data migration
 
 The migration script creates the public leaderboard projections and adds `clanId` metadata to old clan messages. It never changes player balances or mission progress.
