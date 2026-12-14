@@ -278,51 +278,53 @@ export const sendChat = onCall(async (request) => {
   if (channel !== "global" && (typeof channel !== "string" || !/^clan_[A-Za-z0-9_-]{1,128}$/.test(channel))) {
     throw new HttpsError("invalid-argument", "El canal no es válido.");
   }
+
+  const cleanText = text.trim();
+  const isRollCommand = cleanText === "/roll";
+  if (cleanText.startsWith("/") && !isRollCommand) {
+    throw new HttpsError("invalid-argument", "Comando no reconocido.");
+  }
+  const dice = isRollCommand ? Math.floor(Math.random() * 20) + 1 : null;
+  const usernameFallback = "Hacker";
   const userRef = playerRef(uid);
+  const messageRef = db.collection("mensajes").doc();
   const now = Date.now();
-  const player = await db.runTransaction(async (transaction) => {
+  const clanId = channel === "global" ? null : channel.slice("clan_".length);
+
+  // Check membership and write the message in one transaction so a player who
+  // leaves a clan cannot race the membership check and still post afterward.
+  await db.runTransaction(async (transaction) => {
     const userSnap = await transaction.get(userRef);
     if (!userSnap.exists) throw new HttpsError("failed-precondition", "No existe el perfil del jugador.");
-    const current = userSnap.data()!;
-    if (now - Number(current.lastChatAt || 0) < 1500) {
+    const player = userSnap.data()!;
+
+    if (clanId) {
+      if (player.clan !== clanId) throw new HttpsError("permission-denied", "No perteneces a ese clan.");
+      const clanRef = db.collection("clanes").doc(clanId);
+      const clanSnap = await transaction.get(clanRef);
+      const members = clanSnap.exists ? clanSnap.data()!.members : null;
+      if (!Array.isArray(members) || !members.includes(uid)) {
+        throw new HttpsError("permission-denied", "No perteneces a ese clan.");
+      }
+    }
+
+    if (now - Number(player.lastChatAt || 0) < 1500) {
       throw new HttpsError("resource-exhausted", "Espera un momento antes de enviar otro mensaje.");
     }
+
+    const username = String(player.username || usernameFallback).slice(0, 32);
     transaction.update(userRef, {lastChatAt: now});
-    return current;
-  });
-  if (channel !== "global") {
-    const clanId = channel.slice("clan_".length);
-    if (player.clan !== clanId) throw new HttpsError("permission-denied", "No perteneces a ese clan.");
-    const clanSnap = await db.collection("clanes").doc(clanId).get();
-    if (!clanSnap.exists || !clanSnap.data()!.members?.includes(uid)) {
-      throw new HttpsError("permission-denied", "No perteneces a ese clan.");
-    }
-  }
-  const cleanText = text.trim();
-  if (cleanText.startsWith("/")) {
-    if (cleanText !== "/roll") throw new HttpsError("invalid-argument", "Comando no reconocido.");
-    const dice = Math.floor(Math.random() * 20) + 1;
-    await db.collection("mensajes").add({
+    transaction.create(messageRef, {
       channel,
-      clanId: channel === "global" ? null : channel.slice("clan_".length),
-      user: "Sistema",
-      text: `${String(player.username || "Hacker").slice(0, 32)} ha sacado un ${dice} en 1d20.`,
+      clanId,
+      user: isRollCommand ? "Sistema" : username,
+      text: isRollCommand ? `${username} ha sacado un ${dice} en 1d20.` : cleanText,
       timestamp: now,
-      uid: "sistema",
+      uid: isRollCommand ? "sistema" : uid,
     });
-    return {ok: true};
-  }
-  await db.collection("mensajes").add({
-    channel,
-    clanId: channel === "global" ? null : channel.slice("clan_".length),
-    user: String(player.username || "Hacker").slice(0, 32),
-    text: cleanText,
-    timestamp: now,
-    uid,
   });
   return {ok: true};
 });
-
 export const createClan = onCall(async (request) => {
   const uid = uidFrom(request);
   const name = request.data?.name;
