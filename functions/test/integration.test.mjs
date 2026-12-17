@@ -52,7 +52,7 @@ before(async () => {
   await adminDb.collection('misiones').doc('integration-mission').set({
     objetivo: 2,
     eventos: ['mine'],
-    recompensa: {xp: 20, credits: 30},
+    recompensa: {xp: 99, credits: 30},
   });
 });
 
@@ -160,6 +160,11 @@ test('mission progress comes from verified actions and its reward is paid exactl
   assert.equal(progress['integration-mission'].completada, true);
   const after = await adminDb.collection('jugadores').doc(missionUid).get();
   assert.equal(after.data().credits - before.data().credits, 34);
+  // Two mining actions plus the 99 XP mission reward cross level 1 by 1 XP.
+  assert.equal(after.data().level, 2);
+  assert.equal(after.data().xp, 1);
+  assert.equal(after.data().publicStats.level, 2);
+  assert.equal(after.data().publicStats.xp, 1);
   const completion = await call('advanceMission', missionToken, {missionId: 'integration-mission'});
   assert.equal(completion.completed, true);
   assert.equal((await adminDb.collection('jugadores').doc(missionUid).get()).data().credits, after.data().credits);
