@@ -64,6 +64,23 @@ test('mining has server cooldown and cannot be repeated to mint credits', async 
   await assert.rejects(call('mine', aliceToken), /enfriamiento/i);
 });
 
+test('earned XP advances levels and keeps only progress toward the next level', async () => {
+  const player = await createUser(`level-up-${Date.now()}@example.test`);
+  await call('ensurePlayer', player.token);
+  const playerRef = adminDb.collection('jugadores').doc(player.uid);
+  // Legacy saves may contain accumulated XP beyond more than one threshold.
+  await playerRef.update({xp: 299, level: 1});
+
+  const result = await call('mine', player.token);
+  const updated = (await playerRef.get()).data();
+
+  assert.equal(result.xp, 1);
+  assert.equal(updated.level, 3);
+  assert.equal(updated.xp, 0);
+  assert.equal(updated.publicStats.level, 3);
+  assert.equal(updated.publicStats.xp, 0);
+});
+
 test('simultaneous mining requests commit at most one reward', async () => {
   const contender = await createUser(`race-${Date.now()}@example.test`);
   await call('ensurePlayer', contender.token);
