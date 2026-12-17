@@ -31,6 +31,18 @@ function finitePositive(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
+function applyXpProgression(levelValue: unknown, xpValue: unknown, earnedValue: unknown) {
+  let level = Math.max(1, Math.floor(Number(levelValue) || 1));
+  let xp = Math.max(0, Number(xpValue) || 0) + Math.max(0, Number(earnedValue) || 0);
+  let levelsGained = 0;
+  while (xp >= level * 100) {
+    xp -= level * 100;
+    level += 1;
+    levelsGained += 1;
+  }
+  return {level, xp, levelsGained};
+}
+
 type MissionEventState = {
   progressRef: FirebaseFirestore.DocumentReference;
   updates: Record<string, {progreso: number; completada: boolean; accionesVerificadas: number}>;
@@ -145,9 +157,15 @@ export const mine = onCall(async (request) => {
       throw new HttpsError("failed-precondition", "La minería está desactivada.");
     }
     const missionState = await planMissionEvent(transaction, uid, "mine");
-    const xp = Number(player.xp || 0) + level + missionState.rewardXp;
+    const progression = applyXpProgression(player.level, player.xp, level + missionState.rewardXp);
     const credits = Number(player.credits || 0) + 2 * level + missionState.rewardCredits;
-    transaction.update(ref, {xp, credits, lastMinedAt: now});
+    transaction.update(ref, {
+      level: progression.level,
+      xp: progression.xp,
+      credits,
+      lastMinedAt: now,
+      publicStats: {level: progression.level, xp: progression.xp, credits, clan: player.clan || null},
+    });
     applyMissionEvent(transaction, missionState);
     return {xp: level, credits: 2 * level, username: String(player.username || "Hacker").slice(0, 32)};
   }).then(async (result) => {
@@ -179,13 +197,14 @@ export const upgradeScript = onCall(async (request) => {
     const credits = Number(player.credits || 0);
     if (credits < cost) throw new HttpsError("failed-precondition", "No tienes créditos suficientes.");
     const missionState = await planMissionEvent(transaction, uid, "upgrade");
-    const xp = Number(player.xp || 0) + missionState.rewardXp;
+    const progression = applyXpProgression(player.level, player.xp, missionState.rewardXp);
     const nextCredits = credits - cost + missionState.rewardCredits;
     transaction.update(ref, {
       [`scripts.${script}.level`]: currentLevel + 1,
+      level: progression.level,
       credits: nextCredits,
-      xp,
-      publicStats: {level: Number(player.level || 1), xp, credits: nextCredits, clan: player.clan || null},
+      xp: progression.xp,
+      publicStats: {level: progression.level, xp: progression.xp, credits: nextCredits, clan: player.clan || null},
     });
     applyMissionEvent(transaction, missionState);
     return {level: currentLevel + 1, cost};
@@ -234,13 +253,14 @@ export const claimNode = onCall(async (request) => {
     };
     if (nodeSnap.exists) transaction.update(nodeRef, claimedNode);
     else transaction.create(nodeRef, claimedNode);
-    const xp = Number(player.xp || 0) + defense + missionState.rewardXp;
+    const progression = applyXpProgression(player.level, player.xp, defense + missionState.rewardXp);
     const nextCredits = credits + reward - cost + missionState.rewardCredits;
     transaction.update(userRef, {
+      level: progression.level,
       credits: nextCredits,
-      xp,
+      xp: progression.xp,
       publicStats: {
-        level: Number(player.level || 1), xp, credits: nextCredits,
+        level: progression.level, xp: progression.xp, credits: nextCredits,
         clan: player.clan || null,
       },
     });

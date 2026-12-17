@@ -52,7 +52,7 @@ before(async () => {
   await adminDb.collection('misiones').doc('integration-mission').set({
     objetivo: 2,
     eventos: ['mine'],
-    recompensa: {xp: 20, credits: 30},
+    recompensa: {xp: 99, credits: 30},
   });
 });
 
@@ -62,6 +62,23 @@ test('mining has server cooldown and cannot be repeated to mint credits', async 
   const first = await call('mine', aliceToken);
   assert.equal(first.credits, 2);
   await assert.rejects(call('mine', aliceToken), /enfriamiento/i);
+});
+
+test('earned XP advances levels and keeps only progress toward the next level', async () => {
+  const player = await createUser(`level-up-${Date.now()}@example.test`);
+  await call('ensurePlayer', player.token);
+  const playerRef = adminDb.collection('jugadores').doc(player.uid);
+  // Legacy saves may contain accumulated XP beyond more than one threshold.
+  await playerRef.update({xp: 299, level: 1});
+
+  const result = await call('mine', player.token);
+  const updated = (await playerRef.get()).data();
+
+  assert.equal(result.xp, 1);
+  assert.equal(updated.level, 3);
+  assert.equal(updated.xp, 0);
+  assert.equal(updated.publicStats.level, 3);
+  assert.equal(updated.publicStats.xp, 0);
 });
 
 test('simultaneous mining requests commit at most one reward', async () => {
@@ -143,6 +160,11 @@ test('mission progress comes from verified actions and its reward is paid exactl
   assert.equal(progress['integration-mission'].completada, true);
   const after = await adminDb.collection('jugadores').doc(missionUid).get();
   assert.equal(after.data().credits - before.data().credits, 34);
+  // Two mining actions plus the 99 XP mission reward cross level 1 by 1 XP.
+  assert.equal(after.data().level, 2);
+  assert.equal(after.data().xp, 1);
+  assert.equal(after.data().publicStats.level, 2);
+  assert.equal(after.data().publicStats.xp, 1);
   const completion = await call('advanceMission', missionToken, {missionId: 'integration-mission'});
   assert.equal(completion.completed, true);
   assert.equal((await adminDb.collection('jugadores').doc(missionUid).get()).data().credits, after.data().credits);
