@@ -37,7 +37,11 @@ export default function Mapa() {
         );
         return;
       }
-      setNodos(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const nextNodos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setNodos(nextNodos);
+      setSeleccionado((current) => current
+        ? nextNodos.find((nodo) => nodo.id === current.id) || current
+        : null);
     });
     return () => unsub();
   }, []);
@@ -59,7 +63,7 @@ export default function Mapa() {
       const credits = Number(currentPlayer.credits || 0);
       const xp = Number(currentPlayer.xp || 0);
       const defense = Number(currentNode.defense || seleccionado.defense || 0);
-      const reward = Math.max(0, Number(currentNode.reward || seleccionado.reward || 0) - 10);
+      const reward = Math.max(0, Number(currentNode.reward || seleccionado.reward || 0));
       transaction.update(nodeRef, {
         owner: player.uid,
         ownerName: currentPlayer.username || player.username || 'Hacker',
@@ -76,7 +80,7 @@ export default function Mapa() {
       setMensaje('Este nodo ya está bajo tu control; no se otorgó otra recompensa.');
       return;
     }
-    setMensaje(`¡Conquista completada: ${result.name}! +${result.reward} créditos netos y +${result.xp} XP.`);
+    setMensaje(`¡Conquista completada: ${result.name}! +${result.reward} créditos y +${result.xp} XP.`);
     setTerminalAbierta(false);
   };
 

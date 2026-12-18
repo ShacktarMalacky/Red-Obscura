@@ -124,6 +124,18 @@ export default function HackingGame({ nodo, onWin, onFail }) {
         addLog(`Debes inspeccionar ${host.ip} primero: scan ${host.ip}`);
         return;
       }
+      if (firewallFor(host) === 0) {
+        setBusy(true);
+        addLog(`El acceso ya fue conseguido. Reintentando la reclamación de ${nodeName}...`);
+        try {
+          await onWin?.({ host, nodo });
+          addLog('Nodo conquistado. Recompensas añadidas al perfil.');
+        } catch (error) {
+          addLog(error?.message || 'El host fue superado, pero no se pudo guardar la conquista.');
+        }
+        setBusy(false);
+        return;
+      }
       if (!db || !player?.uid) {
         addLog('No se pudo guardar el intento: falta conexión al perfil del juego.');
         return;
