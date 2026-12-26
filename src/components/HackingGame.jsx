@@ -1,6 +1,7 @@
 'use client';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { GameContext } from '../context/GameContext';
+import { calculateExploitDamage, getExploitProfile, hasOpenPort } from '../hackingSimulation';
 
 // Red-Obscura's network is fictional and entirely simulated in this component.
 const SIMULATED_HOSTS = [
@@ -26,6 +27,7 @@ export default function HackingGame({ nodo, onWin, onFail }) {
   const [discoveredHosts, setDiscoveredHosts] = useState([]);
   const [scanned, setScanned] = useState({});
   const [firewalls, setFirewalls] = useState({});
+  const [selectedPorts, setSelectedPorts] = useState({});
   const [busy, setBusy] = useState(false);
   const logEndRef = useRef(null);
   const nodeName = nodo?.name || nodo?.nombre || 'Nodo desconocido';
@@ -47,8 +49,9 @@ export default function HackingGame({ nodo, onWin, onFail }) {
     const arg = args.join(' ');
 
     if (verb === 'help') {
-      addLog('Comandos: help, status, range 10.0.1.1-30, hosts, scan <IP>, attack <IP>, clear');
-      addLog('Flujo: range → hosts → scan IP → attack IP. Cada intento simulado es gratuito.');
+      addLog('Comandos: help, status, range 10.0.1.1-30, hosts, scan <IP>, exploit <IP> <PUERTO>, attack <IP>, clear');
+      addLog('Flujo: range → hosts → scan IP → exploit IP PUERTO → attack IP. Todo es ficticio y gratuito.');
+      addLog('Exploits disponibles: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS, 3306 MySQL, 5432 PostgreSQL, 8080 Panel web.');
       return;
     }
     if (verb === 'clear') {
@@ -87,7 +90,7 @@ export default function HackingGame({ nodo, onWin, onFail }) {
         return;
       }
       discoveredHosts.forEach((host) => {
-        addLog(`${host.ip}  ${host.name.padEnd(16)} ${host.os.padEnd(8)} dificultad ${host.difficulty}${scanned[host.ip] ? ' | inspeccionado' : ''}`);
+        addLog(`${host.ip}  ${host.name.padEnd(16)} ${host.os.padEnd(8)} dificultad ${host.difficulty} | puertos: ${host.ports}${scanned[host.ip] ? ' | inspeccionado' : ''}`);
       });
       return;
     }
@@ -108,6 +111,34 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       addLog(`Para intentar el acceso: attack ${host.ip}`);
       return;
     }
+    if (verb === 'exploit') {
+      const [ip, port] = args;
+      if (!ip || !port) {
+        addLog('Sintaxis: exploit <IP> <PUERTO>. Ejemplo ficticio: exploit 10.0.1.2 22');
+        return;
+      }
+      const host = discoveredHosts.find((item) => item.ip === ip);
+      if (!host) {
+        addLog('Host no encontrado en esta red simulada. Ejecuta hosts y copia una IP de la lista.');
+        return;
+      }
+      if (!scanned[host.ip]) {
+        addLog(`Debes inspeccionar ${host.ip} primero: scan ${host.ip}`);
+        return;
+      }
+      if (!hasOpenPort(host, port)) {
+        addLog(`Puerto ${port} cerrado o no anunciado en ${host.ip}; no puedes seleccionarlo.`);
+        return;
+      }
+      const profile = getExploitProfile(port);
+      if (!profile) {
+        addLog(`No tienes un exploit simulado para el puerto ${port}. Escribe help para ver los disponibles.`);
+        return;
+      }
+      setSelectedPorts((current) => ({ ...current, [host.ip]: String(port) }));
+      addLog(`Exploit ${profile.name} seleccionado para ${host.ip}:${port}. Ejecuta attack ${host.ip} para probarlo.`);
+      return;
+    }
     if (verb === 'attack') {
       if (discoveredHosts.length === 0) {
         addLog('No hay hosts descubiertos. Ejecuta primero: range 10.0.1.1-30');
@@ -120,6 +151,11 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       }
       if (!scanned[host.ip]) {
         addLog(`Debes inspeccionar ${host.ip} primero: scan ${host.ip}`);
+        return;
+      }
+      const selectedPort = selectedPorts[host.ip];
+      if (!selectedPort) {
+        addLog(`Primero elige un servicio abierto: exploit ${host.ip} <PUERTO>.`);
         return;
       }
       if (firewallFor(host) === 0) {
@@ -137,10 +173,16 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       setBusy(true);
       const remaining = firewallFor(host);
       const attackLevel = player?.scripts?.ataque?.level || 0;
-      const damage = Math.max(8, 13 + attackLevel * 4 + Math.floor(Math.random() * 8) - host.difficulty * 2 - nodeDifficulty);
+      const profile = getExploitProfile(selectedPort);
+      const damage = calculateExploitDamage({port: selectedPort, difficulty: host.difficulty, attackLevel, nodeDifficulty});
       const nextFirewall = Math.max(0, remaining - damage);
       setFirewalls((current) => ({ ...current, [host.ip]: nextFirewall }));
-      addLog(`Exploit simulado contra ${host.ip}: -${damage} firewall (${nextFirewall} restantes).`);
+      addLog(`Exploit ${profile.name} contra ${host.ip}:${selectedPort}: -${damage} firewall (${nextFirewall} restantes).`);
+      if (nextFirewall > 0) {
+        const openPorts = String(host.ports).split(',').map((item) => item.trim()).filter((port) => port !== selectedPort);
+        const alternative = openPorts.find((port) => getExploitProfile(port));
+        if (alternative) addLog(`Hay otro servicio para probar: ${host.ip}:${alternative}. Puede ayudar a atravesar la defensa.`);
+      }
 
       if (nextFirewall === 0) {
         addLog(`ACCESO CONSEGUIDO: ${host.name}. Reclamando ${nodeName}...`);

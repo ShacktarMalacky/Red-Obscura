@@ -6,6 +6,7 @@ RPG de hackers con progresión, nodos, clanes, misiones y chat en tiempo real. L
 
 - Crear el perfil de jugador, minar recursos y mejorar scripts.
 - Explorar y reclamar nodos con resultados calculados en el servidor.
+- Resolver terminales de hacking totalmente simuladas, eligiendo exploits según los puertos abiertos de cada host.
 - Crear, unir y abandonar clanes; gestionar banco y defensa según permisos.
 - Avanzar misiones únicamente mediante eventos verificados por el servidor.
 - Usar chat global y de clan con control de identidad, membresía y frecuencia.
@@ -23,7 +24,7 @@ RPG de hackers con progresión, nodos, clanes, misiones y chat en tiempo real. L
 
 Las reglas de Firestore deniegan escrituras directas desde el navegador para el estado de juego; las mutaciones autenticadas pasan por Cloud Functions. Las funciones comprueban identidad, permisos y límites, y usan transacciones para mantener consistentes los cambios relacionados. Consulta [SECURITY_MIGRATION.md](SECURITY_MIGRATION.md) antes de migrar datos o desplegar reglas.
 
-La CI construye la aplicación y las funciones y ejecuta pruebas de reglas e integración con los emuladores de Firebase. Esas pruebas no sustituyen una validación de extremo a extremo en un proyecto de staging. La guía de migración define el orden de despliegue; no publiques reglas restrictivas ni apliques la migración a producción sin respaldo verificado.
+La CI ejecuta pruebas unitarias de la terminal simulada, construye la aplicación y las funciones y ejecuta pruebas de reglas e integración con los emuladores de Firebase. Esas pruebas no sustituyen una validación de extremo a extremo en un proyecto de staging. La guía de migración define el orden de despliegue; no publiques reglas restrictivas ni apliques la migración a producción sin respaldo verificado.
 
 ## Configuración de Firebase
 

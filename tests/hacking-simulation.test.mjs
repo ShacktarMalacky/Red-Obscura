@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateExploitDamage, getExploitProfile, hasOpenPort} from '../src/hackingSimulation.js';
+
+test('supported exploits map to named simulated services', () => {
+  assert.equal(getExploitProfile(22).name, 'SSH');
+  assert.equal(getExploitProfile('3306').name, 'MySQL');
+  assert.equal(getExploitProfile(9999), null);
+});
+
+test('only ports listed on a discovered simulated host are open', () => {
+  const host = {ports: '22, 80, 443'};
+  assert.equal(hasOpenPort(host, 80), true);
+  assert.equal(hasOpenPort(host, '443'), true);
+  assert.equal(hasOpenPort(host, 3306), false);
+});
+
+test('exploit damage is deterministic and scales with script level', () => {
+  const base = calculateExploitDamage({port: 80, difficulty: 1, attackLevel: 0, nodeDifficulty: 1});
+  const upgraded = calculateExploitDamage({port: 80, difficulty: 1, attackLevel: 2, nodeDifficulty: 1});
+  assert.equal(base, 24);
+  assert.equal(upgraded, 36);
+  assert.ok(upgraded > base);
+});
+
+test('unsupported ports cannot damage firewalls', () => {
+  assert.equal(calculateExploitDamage({port: 25, difficulty: 1, attackLevel: 99, nodeDifficulty: 1}), 0);
+});
