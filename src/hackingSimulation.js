@@ -1,0 +1,26 @@
+const EXPLOIT_PROFILES = {
+  '22': {name: 'SSH', base: 30, scale: 6},
+  '53': {name: 'DNS', base: 24, scale: 5},
+  '80': {name: 'HTTP', base: 28, scale: 6},
+  '443': {name: 'HTTPS', base: 22, scale: 5},
+  '3306': {name: 'MySQL', base: 34, scale: 4},
+  '5432': {name: 'PostgreSQL', base: 32, scale: 4},
+  '8080': {name: 'Panel web', base: 36, scale: 5},
+};
+
+export function getExploitProfile(port) {
+  return EXPLOIT_PROFILES[String(port)] || null;
+}
+
+export function calculateExploitDamage({port, difficulty, attackLevel, nodeDifficulty}) {
+  const profile = getExploitProfile(port);
+  if (!profile) return 0;
+  const safeDifficulty = Math.max(1, Number(difficulty) || 1);
+  const safeAttackLevel = Math.max(0, Number(attackLevel) || 0);
+  const safeNodeDifficulty = Math.max(1, Number(nodeDifficulty) || 1);
+  return Math.max(8, profile.base + safeAttackLevel * profile.scale - safeDifficulty * 3 - safeNodeDifficulty);
+}
+
+export function hasOpenPort(host, port) {
+  return String(host?.ports || '').split(',').map((item) => item.trim()).includes(String(port));
+}
