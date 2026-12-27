@@ -1,7 +1,7 @@
 'use client';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { GameContext } from '../context/GameContext';
-import { calculateExploitDamage, getExploitProfile, hasOpenPort } from '../hackingSimulation';
+import { calculateExploitDamage, getExploitProfile, hasOpenPort, rankOpenPortExploits } from '../hackingSimulation';
 
 // Red-Obscura's network is fictional and entirely simulated in this component.
 const SIMULATED_HOSTS = [
@@ -108,7 +108,17 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       addLog(`HOST FOUND: ${host.ip} (${host.name})`);
       addLog(`OS: ${host.os} | usuario simulado: ${host.user} | puertos: ${host.ports}`);
       addLog(`Firewall: ${firewallFor(host)} puntos | protección estimada: ${host.difficulty}/5`);
-      addLog(`Para intentar el acceso: attack ${host.ip}`);
+      const rankedExploits = rankOpenPortExploits(host, {
+        difficulty: host.difficulty,
+        attackLevel: player?.scripts?.ataque?.level || 0,
+        nodeDifficulty,
+      });
+      const recommended = rankedExploits[0];
+      if (recommended) {
+        addLog(`Mejor opción para empezar: exploit ${host.ip} ${recommended.port} (${recommended.name}, daño estimado ${recommended.damage}).`);
+      } else {
+        addLog(`No hay exploits disponibles para los puertos anunciados por ${host.ip}.`);
+      }
       return;
     }
     if (verb === 'exploit') {

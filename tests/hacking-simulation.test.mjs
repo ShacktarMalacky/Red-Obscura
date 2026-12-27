@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateExploitDamage, getExploitProfile, hasOpenPort} from '../src/hackingSimulation.js';
+import {calculateExploitDamage, getExploitProfile, hasOpenPort, rankOpenPortExploits} from '../src/hackingSimulation.js';
 
 test('supported exploits map to named simulated services', () => {
   assert.equal(getExploitProfile(22).name, 'SSH');
@@ -25,4 +25,13 @@ test('exploit damage is deterministic and scales with script level', () => {
 
 test('unsupported ports cannot damage firewalls', () => {
   assert.equal(calculateExploitDamage({port: 25, difficulty: 1, attackLevel: 99, nodeDifficulty: 1}), 0);
+});
+
+test('open-port recommendations are ranked by estimated damage', () => {
+  const ranked = rankOpenPortExploits(
+    {ports: '22, 80, 443'},
+    {difficulty: 1, attackLevel: 0, nodeDifficulty: 1},
+  );
+  assert.deepEqual(ranked.map(({port}) => port), ['22', '80', '443']);
+  assert.ok(ranked[0].damage >= ranked[1].damage);
 });

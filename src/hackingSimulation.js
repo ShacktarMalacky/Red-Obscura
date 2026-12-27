@@ -24,3 +24,16 @@ export function calculateExploitDamage({port, difficulty, attackLevel, nodeDiffi
 export function hasOpenPort(host, port) {
   return String(host?.ports || '').split(',').map((item) => item.trim()).includes(String(port));
 }
+
+export function rankOpenPortExploits(host, options) {
+  return String(host?.ports || '')
+    .split(',')
+    .map((port) => port.trim())
+    .filter((port) => getExploitProfile(port))
+    .map((port) => ({
+      port,
+      name: getExploitProfile(port).name,
+      damage: calculateExploitDamage({...options, port}),
+    }))
+    .sort((left, right) => right.damage - left.damage || Number(left.port) - Number(right.port));
+}
