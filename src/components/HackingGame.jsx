@@ -14,6 +14,8 @@ const SIMULATED_HOSTS = [
   { ip: '10.0.1.22', name: 'archivo-omega', os: 'Linux', user: 'root', difficulty: 3, ports: '22, 443, 5432' },
 ];
 
+const OPERATION_HOSTS_REQUIRED = 3;
+
 const INITIAL_LOGS = [
   'RED-OBSCURA // terminal de simulación v1.0',
   'Esta red es ficticia: los comandos no contactan sistemas reales.',
@@ -28,6 +30,8 @@ export default function HackingGame({ nodo, onWin, onFail }) {
   const [scanned, setScanned] = useState({});
   const [firewalls, setFirewalls] = useState({});
   const [selectedPorts, setSelectedPorts] = useState({});
+  const [lastPorts, setLastPorts] = useState({});
+  const [securedHosts, setSecuredHosts] = useState([]);
   const [busy, setBusy] = useState(false);
   const logEndRef = useRef(null);
   const nodeName = nodo?.name || nodo?.nombre || 'Nodo desconocido';
@@ -50,7 +54,7 @@ export default function HackingGame({ nodo, onWin, onFail }) {
 
     if (verb === 'help') {
       addLog('Comandos: help, status, range 10.0.1.1-30, hosts, scan <IP>, exploit <IP> <PUERTO>, attack <IP>, clear');
-      addLog('Flujo: range → hosts → scan IP → exploit IP PUERTO → attack IP. Todo es ficticio y gratuito.');
+      addLog('Operación: asegura 3 hosts distintos. Cambia de servicio entre ataques para encadenar exploits y atravesar firewalls más rápido.');
       addLog('Exploits disponibles: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS, 3306 MySQL, 5432 PostgreSQL, 8080 Panel web.');
       return;
     }
@@ -90,7 +94,7 @@ export default function HackingGame({ nodo, onWin, onFail }) {
         return;
       }
       discoveredHosts.forEach((host) => {
-        addLog(`${host.ip}  ${host.name.padEnd(16)} ${host.os.padEnd(8)} dificultad ${host.difficulty} | puertos: ${host.ports}${scanned[host.ip] ? ' | inspeccionado' : ''}`);
+        addLog(`${host.ip}  ${host.name.padEnd(16)} ${host.os.padEnd(8)} dificultad ${host.difficulty} | puertos: ${host.ports}${scanned[host.ip] ? ' | inspeccionado' : ''}${securedHosts.includes(host.ip) ? ' | ✅ asegurado' : ''}`);
       });
       return;
     }
@@ -102,6 +106,10 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       const host = discoveredHosts.find((item) => item.ip === arg);
       if (!host) {
         addLog('Host no encontrado en esta red simulada. Ejecuta hosts y copia una IP de la lista.');
+        return;
+      }
+      if (securedHosts.includes(host.ip)) {
+        addLog(`${host.name} ya está asegurado para esta operación.`);
         return;
       }
       setScanned((current) => ({ ...current, [host.ip]: true }));
@@ -169,13 +177,22 @@ export default function HackingGame({ nodo, onWin, onFail }) {
         return;
       }
       if (firewallFor(host) === 0) {
+        if (!securedHosts.includes(host.ip)) {
+          addLog('Este host ya fue superado; continúa con otro host de la red.');
+          return;
+        }
+        if (securedHosts.length < OPERATION_HOSTS_REQUIRED) {
+          addLog(`Host ya asegurado. Operación: ${securedHosts.length}/${OPERATION_HOSTS_REQUIRED}; elige un objetivo diferente.`);
+          return;
+        }
         setBusy(true);
-        addLog(`El acceso ya fue conseguido. Reintentando la reclamación de ${nodeName}...`);
+        addLog(`Los 3 accesos están listos. Reintentando la reclamación segura de ${nodeName}...`);
         try {
-          await onWin?.({ host, nodo });
-          addLog('Nodo conquistado. Recompensas añadidas al perfil.');
+          const result = await onWin?.({ host, nodo });
+          if (result?.success === false) addLog('La infiltración quedó lista, pero el servidor rechazó la conquista; revisa créditos o poder e inténtalo después.');
+          else addLog('Nodo conquistado. Recompensas verificadas por el servidor.');
         } catch (error) {
-          addLog(error?.message || 'El host fue superado, pero no se pudo guardar la conquista.');
+          addLog(error?.message || 'La operación quedó lista, pero no se pudo guardar la conquista.');
         }
         setBusy(false);
         return;
@@ -184,10 +201,12 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       const remaining = firewallFor(host);
       const attackLevel = player?.scripts?.ataque?.level || 0;
       const profile = getExploitProfile(selectedPort);
-      const damage = calculateExploitDamage({port: selectedPort, difficulty: host.difficulty, attackLevel, nodeDifficulty});
+      const comboBonus = lastPorts[host.ip] && lastPorts[host.ip] !== selectedPort ? 8 : 0;
+      const damage = calculateExploitDamage({port: selectedPort, difficulty: host.difficulty, attackLevel, nodeDifficulty, comboBonus});
+      setLastPorts((current) => ({ ...current, [host.ip]: selectedPort }));
       const nextFirewall = Math.max(0, remaining - damage);
       setFirewalls((current) => ({ ...current, [host.ip]: nextFirewall }));
-      addLog(`Exploit ${profile.name} contra ${host.ip}:${selectedPort}: -${damage} firewall (${nextFirewall} restantes).`);
+      addLog(`Exploit ${profile.name} contra ${host.ip}:${selectedPort}: -${damage} firewall (${nextFirewall} restantes)${comboBonus ? ' | combo de servicios +8' : ''}.`);
       if (nextFirewall > 0) {
         const openPorts = String(host.ports).split(',').map((item) => item.trim()).filter((port) => port !== selectedPort);
         const alternative = openPorts.find((port) => getExploitProfile(port));
@@ -195,14 +214,19 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       }
 
       if (nextFirewall === 0) {
-        addLog(`ACCESO CONSEGUIDO: ${host.name}. Reclamando ${nodeName}...`);
-        try {
-          await onWin?.({ host, nodo });
-          addLog('Nodo conquistado. Recompensas añadidas al perfil.');
-        } catch (error) {
-          addLog(error?.message || 'El host fue superado, pero no se pudo guardar la conquista.');
-          setBusy(false);
-          return;
+        const nextSecured = securedHosts.includes(host.ip) ? securedHosts : [...securedHosts, host.ip];
+        setSecuredHosts(nextSecured);
+        if (nextSecured.length < OPERATION_HOSTS_REQUIRED) {
+          addLog(`HOST ASEGURADO: ${host.name}. Fase ${nextSecured.length}/${OPERATION_HOSTS_REQUIRED} completada. Encuentra y supera otro host distinto.`);
+        } else {
+          addLog(`CADENA DE ACCESO COMPLETA: ${OPERATION_HOSTS_REQUIRED}/${OPERATION_HOSTS_REQUIRED}. Solicitando la conquista de ${nodeName} al servidor...`);
+          try {
+            const result = await onWin?.({ host, nodo });
+            if (result?.success === false) addLog('El servidor no confirmó la conquista; los accesos quedan listos para reintentar cuando cumplas sus requisitos.');
+            else addLog('Nodo conquistado. Recompensas verificadas por el servidor.');
+          } catch (error) {
+            addLog(error?.message || 'La cadena quedó lista, pero no se pudo guardar la conquista. Ejecuta attack en este host para reintentar.');
+          }
         }
       }
       setBusy(false);
@@ -220,8 +244,12 @@ export default function HackingGame({ nodo, onWin, onFail }) {
         </div>
         <button type="button" onClick={onFail} disabled={busy} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>Volver al mapa</button>
       </header>
+      <div aria-label={`Progreso de operación: ${securedHosts.length} de ${OPERATION_HOSTS_REQUIRED} hosts`} style={{ margin: '12px 0', padding: 9, border: '1px solid #00ff41', borderRadius: 5, color: '#b9ffca', fontSize: 12 }}>
+        <strong>Operación de infiltración: {Math.min(securedHosts.length, OPERATION_HOSTS_REQUIRED)}/{OPERATION_HOSTS_REQUIRED} hosts asegurados</strong>
+        <div style={{ height: 6, marginTop: 6, background: '#17221c', borderRadius: 4 }}><div style={{ width: `${Math.min(100, securedHosts.length / OPERATION_HOSTS_REQUIRED * 100)}%`, height: '100%', background: '#00ff41', borderRadius: 4 }} /></div>
+      </div>
       <div role="note" style={{ margin: '12px 0', padding: 9, border: '1px solid #52606d', borderRadius: 5, color: '#b6c8d6', fontSize: 12 }}>
-        Simulación ficticia dentro del juego; no se conecta a Internet ni a dispositivos reales. Las acciones reales se procesan de forma segura al reclamar el nodo.
+        Simulación ficticia dentro del juego; no se conecta a Internet ni a dispositivos reales. Para completar una operación debes asegurar tres hosts diferentes; alternar servicios en un mismo host da un combo de daño. La recompensa solo se entrega si el servidor confirma la conquista.
       </div>
       <div role="log" aria-live="polite" style={{ height: 280, overflowY: 'auto', background: '#020508', border: '1px solid #1f5134', padding: 10, borderRadius: 5, fontSize: 12, lineHeight: 1.55, overflowWrap: 'anywhere' }}>
         {logs.map((line, index) => <div key={`${index}-${line}`} style={{ color: line.startsWith('>') ? '#fff' : line.includes('ERROR') ? '#ff8585' : '#a7f3b6' }}>{line}</div>)}
