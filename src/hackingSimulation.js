@@ -12,13 +12,14 @@ export function getExploitProfile(port) {
   return EXPLOIT_PROFILES[String(port)] || null;
 }
 
-export function calculateExploitDamage({port, difficulty, attackLevel, nodeDifficulty}) {
+export function calculateExploitDamage({port, difficulty, attackLevel, nodeDifficulty, comboBonus = 0}) {
   const profile = getExploitProfile(port);
   if (!profile) return 0;
   const safeDifficulty = Math.max(1, Number(difficulty) || 1);
   const safeAttackLevel = Math.max(0, Number(attackLevel) || 0);
   const safeNodeDifficulty = Math.max(1, Number(nodeDifficulty) || 1);
-  return Math.max(8, profile.base + safeAttackLevel * profile.scale - safeDifficulty * 3 - safeNodeDifficulty);
+  const safeComboBonus = Math.max(0, Math.min(12, Math.floor(Number(comboBonus) || 0)));
+  return Math.max(8, profile.base + safeAttackLevel * profile.scale + safeComboBonus - safeDifficulty * 3 - safeNodeDifficulty);
 }
 
 export function hasOpenPort(host, port) {
@@ -36,4 +37,10 @@ export function rankOpenPortExploits(host, options) {
       damage: calculateExploitDamage({...options, port}),
     }))
     .sort((left, right) => right.damage - left.damage || Number(left.port) - Number(right.port));
+}
+
+export function calculateTraceGain({difficulty, comboBonus = 0}) {
+  const safeDifficulty = Math.max(1, Number(difficulty) || 1);
+  const safeComboBonus = Math.max(0, Math.min(12, Math.floor(Number(comboBonus) || 0)));
+  return Math.max(8, Math.min(35, 18 + safeDifficulty * 4 - safeComboBonus));
 }
