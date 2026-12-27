@@ -21,6 +21,9 @@ test('exploit damage is deterministic and scales with script level', () => {
   assert.equal(base, 24);
   assert.equal(upgraded, 36);
   assert.ok(upgraded > base);
+  const combo = calculateExploitDamage({port: 80, difficulty: 1, attackLevel: 0, nodeDifficulty: 1, comboBonus: 8});
+  assert.equal(combo, base + 8);
+  assert.equal(calculateExploitDamage({port: 80, difficulty: 1, attackLevel: 0, nodeDifficulty: 1, comboBonus: 50}), base + 12);
 });
 
 test('unsupported ports cannot damage firewalls', () => {
@@ -34,4 +37,9 @@ test('open-port recommendations are ranked by estimated damage', () => {
   );
   assert.deepEqual(ranked.map(({port}) => port), ['22', '80', '443']);
   assert.ok(ranked[0].damage >= ranked[1].damage);
+});
+
+test('combo damage is bounded and finite', () => {
+  const damage = calculateExploitDamage({port: 22, difficulty: 1, attackLevel: 0, nodeDifficulty: 1, comboBonus: 999});
+  assert.equal(damage, calculateExploitDamage({port: 22, difficulty: 1, attackLevel: 0, nodeDifficulty: 1, comboBonus: 12}));
 });
