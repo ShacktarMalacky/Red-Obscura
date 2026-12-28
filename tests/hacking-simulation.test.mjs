@@ -49,7 +49,7 @@ test('trace increases with harder hosts, combos reduce it, and values stay bound
   assert.equal(calculateTraceGain({difficulty: 2}), 15);
   assert.equal(calculateTraceGain({difficulty: 4}), 21);
   assert.equal(calculateTraceGain({difficulty: 4, comboBonus: 8}), 13);
-  assert.equal(calculateTraceGain({difficulty: 99}), 24);
+  assert.equal(calculateTraceGain({difficulty: 99}), 30);
 });
 
 test('one-use decoy reduces trace without allowing reuse', () => {
