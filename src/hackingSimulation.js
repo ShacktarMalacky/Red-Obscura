@@ -42,5 +42,11 @@ export function rankOpenPortExploits(host, options) {
 export function calculateTraceGain({difficulty, comboBonus = 0}) {
   const safeDifficulty = Math.max(1, Number(difficulty) || 1);
   const safeComboBonus = Math.max(0, Math.min(12, Math.floor(Number(comboBonus) || 0)));
-  return Math.max(8, Math.min(35, 18 + safeDifficulty * 4 - safeComboBonus));
+  return Math.max(8, Math.min(24, 9 + safeDifficulty * 3 - safeComboBonus));
+}
+
+export function useTraceDecoy(trace, alreadyUsed) {
+  const safeTrace = Math.max(0, Math.min(100, Number(trace) || 0));
+  if (alreadyUsed || safeTrace === 0) return {trace: safeTrace, used: alreadyUsed, applied: false};
+  return {trace: Math.max(0, safeTrace - 25), used: true, applied: true};
 }

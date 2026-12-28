@@ -1,7 +1,7 @@
 'use client';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { GameContext } from '../context/GameContext';
-import { calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits } from '../hackingSimulation';
+import { calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits, useTraceDecoy } from '../hackingSimulation';
 
 // Red-Obscura's network is fictional and entirely simulated in this component.
 const SIMULATED_HOSTS = [
@@ -33,6 +33,7 @@ export default function HackingGame({ nodo, onWin, onFail }) {
   const [lastPorts, setLastPorts] = useState({});
   const [securedHosts, setSecuredHosts] = useState([]);
   const [trace, setTrace] = useState(0);
+  const [decoyUsed, setDecoyUsed] = useState(false);
   const [busy, setBusy] = useState(false);
   const logEndRef = useRef(null);
   const nodeName = nodo?.name || nodo?.nombre || 'Nodo desconocido';
@@ -54,8 +55,8 @@ export default function HackingGame({ nodo, onWin, onFail }) {
     const arg = args.join(' ');
 
     if (verb === 'help') {
-      addLog('Comandos: help, status, range 10.0.1.1-30, hosts, scan <IP>, exploit <IP> <PUERTO>, attack <IP>, clear');
-      addLog('Operación: asegura 3 hosts distintos. Alterna servicios para ganar combo y reducir rastreo. Si el rastreo llega a 100%, el equipo defensor reinicia tu operación.');
+      addLog('Comandos: help, status, range 10.0.1.1-30, hosts, scan <IP>, exploit <IP> <PUERTO>, attack <IP>, decoy, clear');
+      addLog('Operación: asegura 3 hosts distintos. Alterna servicios para ganar combo y reducir rastreo; usa decoy una vez para borrar 25 puntos. Lockdown al 100%.');
       addLog('Exploits disponibles: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS, 3306 MySQL, 5432 PostgreSQL, 8080 Panel web.');
       return;
     }
@@ -66,6 +67,17 @@ export default function HackingGame({ nodo, onWin, onFail }) {
     if (verb === 'status') {
       addLog(`PC ONLINE | jugador: ${player?.username || 'hacker'} | RAM: ${player?.ram ?? 4} GB | créditos: ${player?.credits ?? 0} CR`);
       addLog(`Objetivo: ${nodeName} | seguridad: ${nodo?.defense ?? nodo?.seguridad ?? 'desconocida'}`);
+      return;
+    }
+    if (verb === 'decoy') {
+      const result = useTraceDecoy(trace, decoyUsed);
+      if (!result.applied) {
+        addLog(decoyUsed ? 'El señuelo ya se usó en esta operación.' : 'El rastreo está en 0%; guarda el señuelo para después.');
+        return;
+      }
+      setTrace(result.trace);
+      setDecoyUsed(true);
+      addLog(`Señuelo desplegado: el equipo defensor pierde tu rastro. Rastreo ${trace}% → ${result.trace}%. Ya no queda otro señuelo esta operación.`);
       return;
     }
     if (verb === 'range') {
@@ -207,6 +219,7 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       const nextTrace = Math.min(100, trace + traceGain);
       if (nextTrace >= 100) {
         setTrace(30);
+        setDecoyUsed(false);
         setDiscoveredHosts([]);
         setScanned({});
         setFirewalls({});
@@ -258,16 +271,19 @@ export default function HackingGame({ nodo, onWin, onFail }) {
           <h3 style={{ color: '#00ff41', margin: '0 0 4px' }}>⌨ Terminal de intrusión simulada</h3>
           <div style={{ fontSize: 12, color: '#9ca3af' }}>Objetivo: {nodeName} · {player?.credits ?? 0} CR</div>
         </div>
-        <button type="button" onClick={onFail} disabled={busy} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>Volver al mapa</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => execute('decoy')} disabled={busy || decoyUsed || trace === 0} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>🎭 {decoyUsed ? 'Señuelo usado' : 'Desplegar señuelo (−25%)'}</button>
+          <button type="button" onClick={onFail} disabled={busy} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>Volver al mapa</button>
+        </div>
       </header>
       <div aria-label={`Progreso de operación: ${securedHosts.length} de ${OPERATION_HOSTS_REQUIRED} hosts; rastreo ${trace}%`} style={{ margin: '12px 0', padding: 9, border: '1px solid #00ff41', borderRadius: 5, color: '#b9ffca', fontSize: 12 }}>
         <strong>Operación de infiltración: {Math.min(securedHosts.length, OPERATION_HOSTS_REQUIRED)}/{OPERATION_HOSTS_REQUIRED} hosts asegurados</strong>
         <div style={{ height: 6, marginTop: 6, background: '#17221c', borderRadius: 4 }}><div style={{ width: `${Math.min(100, securedHosts.length / OPERATION_HOSTS_REQUIRED * 100)}%`, height: '100%', background: '#00ff41', borderRadius: 4 }} /></div>
-        <strong style={{ display: 'block', marginTop: 8, color: trace >= 70 ? '#ff8585' : '#ffd166' }}>Rastreo enemigo: {trace}% / 100%</strong>
+        <strong style={{ display: 'block', marginTop: 8, color: trace >= 70 ? '#ff8585' : '#ffd166' }}>Rastreo enemigo: {trace}% / 100% · señuelo {decoyUsed ? 'usado' : 'disponible'}</strong>
         <div style={{ height: 5, marginTop: 4, background: '#17221c', borderRadius: 4 }}><div style={{ width: `${trace}%`, height: '100%', background: trace >= 70 ? '#ff4545' : '#ffd166', borderRadius: 4 }} /></div>
       </div>
       <div role="note" style={{ margin: '12px 0', padding: 9, border: '1px solid #52606d', borderRadius: 5, color: '#b6c8d6', fontSize: 12 }}>
-        Simulación ficticia dentro del juego; no se conecta a Internet ni a dispositivos reales. Para completar una operación debes asegurar tres hosts distintos. Alternar servicios encadena daño y baja el rastreo; si el rastreo toca 100%, se reinician los accesos. La recompensa solo se entrega si el servidor confirma la conquista.
+        Simulación ficticia: asegura tres hosts distintos; cambia de servicio para encadenar daño y reducir el rastreo. El comando decoy baja el rastreo 25 puntos una vez. Al 100% hay lockdown. La conquista y su recompensa requieren confirmación del servidor.
       </div>
       <div role="log" aria-live="polite" style={{ height: 280, overflowY: 'auto', background: '#020508', border: '1px solid #1f5134', padding: 10, borderRadius: 5, fontSize: 12, lineHeight: 1.55, overflowWrap: 'anywhere' }}>
         {logs.map((line, index) => <div key={`${index}-${line}`} style={{ color: line.startsWith('>') ? '#fff' : line.includes('ERROR') ? '#ff8585' : '#a7f3b6' }}>{line}</div>)}

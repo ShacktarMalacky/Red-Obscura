@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits} from '../src/hackingSimulation.js';
+import {calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits, useTraceDecoy} from '../src/hackingSimulation.js';
 
 test('supported exploits map to named simulated services', () => {
   assert.equal(getExploitProfile(22).name, 'SSH');
@@ -45,8 +45,26 @@ test('combo damage is bounded and finite', () => {
 });
 
 test('trace increases with harder hosts, combos reduce it, and values stay bounded', () => {
-  assert.equal(calculateTraceGain({difficulty: 1}), 22);
-  assert.equal(calculateTraceGain({difficulty: 4}), 34);
-  assert.equal(calculateTraceGain({difficulty: 4, comboBonus: 8}), 26);
-  assert.equal(calculateTraceGain({difficulty: 99}), 35);
+  assert.equal(calculateTraceGain({difficulty: 1}), 12);
+  assert.equal(calculateTraceGain({difficulty: 2}), 15);
+  assert.equal(calculateTraceGain({difficulty: 4}), 21);
+  assert.equal(calculateTraceGain({difficulty: 4, comboBonus: 8}), 8);
+  assert.equal(calculateTraceGain({difficulty: 99}), 24);
+});
+
+test('one-use decoy reduces trace without allowing reuse', () => {
+  assert.deepEqual(useTraceDecoy(60, false), {trace: 35, used: true, applied: true});
+  assert.deepEqual(useTraceDecoy(60, true), {trace: 60, used: true, applied: false});
+  assert.deepEqual(useTraceDecoy(0, false), {trace: 0, used: false, applied: false});
+});
+
+test('starter route across two easy hosts and one medium host stays below lockdown', () => {
+  const attacks = [{difficulty: 1}, {difficulty: 1}, {difficulty: 2}];
+  const gains = attacks.flatMap(({difficulty}) => [calculateTraceGain({difficulty}), calculateTraceGain({difficulty, comboBonus: 8})]);
+  const total = gains.reduce((sum, gain) => sum + gain, 0);
+  assert.equal(total, 63);
+  assert.ok(total < 100);
+  const withSingleDecoy = total - 25;
+  assert.ok(withSingleDecoy < total);
+  assert.ok(withSingleDecoy < 100);
 });
