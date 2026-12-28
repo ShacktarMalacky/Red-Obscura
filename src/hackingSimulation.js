@@ -12,14 +12,15 @@ export function getExploitProfile(port) {
   return EXPLOIT_PROFILES[String(port)] || null;
 }
 
-export function calculateExploitDamage({port, difficulty, attackLevel, nodeDifficulty, comboBonus = 0}) {
+export function calculateExploitDamage({port, difficulty, attackLevel, nodeDifficulty, comboBonus = 0, stanceBonus = 0}) {
   const profile = getExploitProfile(port);
   if (!profile) return 0;
   const safeDifficulty = Math.max(1, Number(difficulty) || 1);
   const safeAttackLevel = Math.max(0, Number(attackLevel) || 0);
   const safeNodeDifficulty = Math.max(1, Number(nodeDifficulty) || 1);
   const safeComboBonus = Math.max(0, Math.min(12, Math.floor(Number(comboBonus) || 0)));
-  return Math.max(8, profile.base + safeAttackLevel * profile.scale + safeComboBonus - safeDifficulty * 3 - safeNodeDifficulty);
+  const safeStanceBonus = Math.max(-8, Math.min(8, Math.floor(Number(stanceBonus) || 0)));
+  return Math.max(8, profile.base + safeAttackLevel * profile.scale + safeComboBonus + safeStanceBonus - safeDifficulty * 3 - safeNodeDifficulty);
 }
 
 export function hasOpenPort(host, port) {
@@ -39,14 +40,24 @@ export function rankOpenPortExploits(host, options) {
     .sort((left, right) => right.damage - left.damage || Number(left.port) - Number(right.port));
 }
 
-export function calculateTraceGain({difficulty, comboBonus = 0}) {
+export function calculateTraceGain({difficulty, comboBonus = 0, stanceBonus = 0}) {
   const safeDifficulty = Math.max(1, Number(difficulty) || 1);
   const safeComboBonus = Math.max(0, Math.min(12, Math.floor(Number(comboBonus) || 0)));
-  return Math.max(8, Math.min(24, 9 + safeDifficulty * 3 - safeComboBonus));
+  const safeStanceBonus = Math.max(-8, Math.min(8, Math.floor(Number(stanceBonus) || 0)));
+  return Math.max(5, Math.min(30, 9 + safeDifficulty * 3 - safeComboBonus + safeStanceBonus));
 }
 
 export function useTraceDecoy(trace, alreadyUsed) {
   const safeTrace = Math.max(0, Math.min(100, Number(trace) || 0));
   if (alreadyUsed || safeTrace === 0) return {trace: safeTrace, used: alreadyUsed, applied: false};
   return {trace: Math.max(0, safeTrace - 25), used: true, applied: true};
+}
+
+export function getOperationStance(stance) {
+  const stances = {
+    stealth: {damageBonus: -6, traceBonus: -5, label: 'Sigilo'},
+    balanced: {damageBonus: 0, traceBonus: 0, label: 'Equilibrada'},
+    overdrive: {damageBonus: 8, traceBonus: 6, label: 'Sobrecarga'},
+  };
+  return stances[stance] || stances.balanced;
 }

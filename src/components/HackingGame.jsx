@@ -1,7 +1,7 @@
 'use client';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { GameContext } from '../context/GameContext';
-import { calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits, useTraceDecoy } from '../hackingSimulation';
+import { calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits, useTraceDecoy, getOperationStance } from '../hackingSimulation';
 
 // Red-Obscura's network is fictional and entirely simulated in this component.
 const SIMULATED_HOSTS = [
@@ -34,6 +34,7 @@ export default function HackingGame({ nodo, onWin, onFail }) {
   const [securedHosts, setSecuredHosts] = useState([]);
   const [trace, setTrace] = useState(0);
   const [decoyUsed, setDecoyUsed] = useState(false);
+  const [stance, setStance] = useState('balanced');
   const [busy, setBusy] = useState(false);
   const logEndRef = useRef(null);
   const nodeName = nodo?.name || nodo?.nombre || 'Nodo desconocido';
@@ -55,8 +56,8 @@ export default function HackingGame({ nodo, onWin, onFail }) {
     const arg = args.join(' ');
 
     if (verb === 'help') {
-      addLog('Comandos: help, status, range 10.0.1.1-30, hosts, scan <IP>, exploit <IP> <PUERTO>, attack <IP>, decoy, clear');
-      addLog('Operación: asegura 3 hosts distintos. Alterna servicios para ganar combo y reducir rastreo; usa decoy una vez para borrar 25 puntos. Lockdown al 100%.');
+      addLog('Comandos: help, status, range 10.0.1.1-30, hosts, scan <IP>, exploit <IP> <PUERTO>, stance <stealth|balanced|overdrive>, attack <IP>, decoy, clear');
+      addLog('Tácticas: stealth sacrifica daño por menos rastreo; balanced no altera nada; overdrive daña más pero te expone. Alterna servicios para combo y guarda decoy (-25 rastreo).');
       addLog('Exploits disponibles: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS, 3306 MySQL, 5432 PostgreSQL, 8080 Panel web.');
       return;
     }
@@ -67,6 +68,20 @@ export default function HackingGame({ nodo, onWin, onFail }) {
     if (verb === 'status') {
       addLog(`PC ONLINE | jugador: ${player?.username || 'hacker'} | RAM: ${player?.ram ?? 4} GB | créditos: ${player?.credits ?? 0} CR`);
       addLog(`Objetivo: ${nodeName} | seguridad: ${nodo?.defense ?? nodo?.seguridad ?? 'desconocida'}`);
+      return;
+    }
+    if (verb === 'stance') {
+      const selected = args[0];
+      const available = ['stealth', 'balanced', 'overdrive'];
+      if (!available.includes(selected)) {
+        addLog(`Táctica actual: ${getOperationStance(stance).label}. Opciones: stance stealth | stance balanced | stance overdrive.`);
+        return;
+      }
+      setStance(selected);
+      const effects = getOperationStance(selected);
+      const damageText = effects.damageBonus > 0 ? `+${effects.damageBonus}` : `${effects.damageBonus}`;
+      const traceText = effects.traceBonus > 0 ? `+${effects.traceBonus}` : `${effects.traceBonus}`;
+      addLog(`Táctica ${effects.label}: daño ${damageText}, rastreo por ataque ${traceText}. Puedes cambiarla antes del siguiente ataque.`);
       return;
     }
     if (verb === 'decoy') {
@@ -215,7 +230,8 @@ export default function HackingGame({ nodo, onWin, onFail }) {
       const attackLevel = player?.scripts?.ataque?.level || 0;
       const profile = getExploitProfile(selectedPort);
       const comboBonus = lastPorts[host.ip] && lastPorts[host.ip] !== selectedPort ? 8 : 0;
-      const traceGain = calculateTraceGain({difficulty: host.difficulty, comboBonus});
+      const stanceEffects = getOperationStance(stance);
+      const traceGain = calculateTraceGain({difficulty: host.difficulty, comboBonus, stanceBonus: stanceEffects.traceBonus});
       const nextTrace = Math.min(100, trace + traceGain);
       if (nextTrace >= 100) {
         setTrace(30);
@@ -231,11 +247,11 @@ export default function HackingGame({ nodo, onWin, onFail }) {
         return;
       }
       setTrace(nextTrace);
-      const damage = calculateExploitDamage({port: selectedPort, difficulty: host.difficulty, attackLevel, nodeDifficulty, comboBonus});
+      const damage = calculateExploitDamage({port: selectedPort, difficulty: host.difficulty, attackLevel, nodeDifficulty, comboBonus, stanceBonus: stanceEffects.damageBonus});
       setLastPorts((current) => ({ ...current, [host.ip]: selectedPort }));
       const nextFirewall = Math.max(0, remaining - damage);
       setFirewalls((current) => ({ ...current, [host.ip]: nextFirewall }));
-      addLog(`Exploit ${profile.name} contra ${host.ip}:${selectedPort}: -${damage} firewall (${nextFirewall} restantes)${comboBonus ? ' | combo +8 daño, -8 rastreo' : ''} | +${traceGain}% rastreo.`);
+      addLog(`Exploit ${profile.name} (${stanceEffects.label}) contra ${host.ip}:${selectedPort}: -${damage} firewall (${nextFirewall} restantes)${comboBonus ? ' | combo: +8 daño, -8 rastreo' : ''} | +${traceGain}% rastreo.`);
       if (nextFirewall > 0) {
         const openPorts = String(host.ports).split(',').map((item) => item.trim()).filter((port) => port !== selectedPort);
         const alternative = openPorts.find((port) => getExploitProfile(port));
@@ -272,18 +288,21 @@ export default function HackingGame({ nodo, onWin, onFail }) {
           <div style={{ fontSize: 12, color: '#9ca3af' }}>Objetivo: {nodeName} · {player?.credits ?? 0} CR</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => execute('stance stealth')} disabled={busy || stance === 'stealth'} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>🫥 Sigilo</button>
+          <button type="button" onClick={() => execute('stance balanced')} disabled={busy || stance === 'balanced'} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>⚖️ Equilibrada</button>
+          <button type="button" onClick={() => execute('stance overdrive')} disabled={busy || stance === 'overdrive'} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>⚡ Sobrecarga</button>
           <button type="button" onClick={() => execute('decoy')} disabled={busy || decoyUsed || trace === 0} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>🎭 {decoyUsed ? 'Señuelo usado' : 'Desplegar señuelo (−25%)'}</button>
           <button type="button" onClick={onFail} disabled={busy} style={{ padding: '8px 12px', cursor: busy ? 'wait' : 'pointer' }}>Volver al mapa</button>
         </div>
       </header>
       <div aria-label={`Progreso de operación: ${securedHosts.length} de ${OPERATION_HOSTS_REQUIRED} hosts; rastreo ${trace}%`} style={{ margin: '12px 0', padding: 9, border: '1px solid #00ff41', borderRadius: 5, color: '#b9ffca', fontSize: 12 }}>
-        <strong>Operación de infiltración: {Math.min(securedHosts.length, OPERATION_HOSTS_REQUIRED)}/{OPERATION_HOSTS_REQUIRED} hosts asegurados</strong>
+        <strong>Operación: {Math.min(securedHosts.length, OPERATION_HOSTS_REQUIRED)}/{OPERATION_HOSTS_REQUIRED} hosts · táctica {getOperationStance(stance).label}</strong>
         <div style={{ height: 6, marginTop: 6, background: '#17221c', borderRadius: 4 }}><div style={{ width: `${Math.min(100, securedHosts.length / OPERATION_HOSTS_REQUIRED * 100)}%`, height: '100%', background: '#00ff41', borderRadius: 4 }} /></div>
         <strong style={{ display: 'block', marginTop: 8, color: trace >= 70 ? '#ff8585' : '#ffd166' }}>Rastreo enemigo: {trace}% / 100% · señuelo {decoyUsed ? 'usado' : 'disponible'}</strong>
         <div style={{ height: 5, marginTop: 4, background: '#17221c', borderRadius: 4 }}><div style={{ width: `${trace}%`, height: '100%', background: trace >= 70 ? '#ff4545' : '#ffd166', borderRadius: 4 }} /></div>
       </div>
       <div role="note" style={{ margin: '12px 0', padding: 9, border: '1px solid #52606d', borderRadius: 5, color: '#b6c8d6', fontSize: 12 }}>
-        Simulación ficticia: asegura tres hosts distintos; cambia de servicio para encadenar daño y reducir el rastreo. El comando decoy baja el rastreo 25 puntos una vez. Al 100% hay lockdown. La conquista y su recompensa requieren confirmación del servidor.
+        Simulación ficticia: asegura tres hosts distintos. Elige Sigilo (menos daño y rastreo), Equilibrada o Sobrecarga (más daño y exposición); cambia entre ataques. El señuelo reduce 25 puntos una vez. Al 100% hay lockdown; la conquista la confirma el servidor.
       </div>
       <div role="log" aria-live="polite" style={{ height: 280, overflowY: 'auto', background: '#020508', border: '1px solid #1f5134', padding: 10, borderRadius: 5, fontSize: 12, lineHeight: 1.55, overflowWrap: 'anywhere' }}>
         {logs.map((line, index) => <div key={`${index}-${line}`} style={{ color: line.startsWith('>') ? '#fff' : line.includes('ERROR') ? '#ff8585' : '#a7f3b6' }}>{line}</div>)}

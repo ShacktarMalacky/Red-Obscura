@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits, useTraceDecoy} from '../src/hackingSimulation.js';
+import {calculateExploitDamage, calculateTraceGain, getExploitProfile, hasOpenPort, rankOpenPortExploits, useTraceDecoy, getOperationStance} from '../src/hackingSimulation.js';
 
 test('supported exploits map to named simulated services', () => {
   assert.equal(getExploitProfile(22).name, 'SSH');
@@ -48,7 +48,7 @@ test('trace increases with harder hosts, combos reduce it, and values stay bound
   assert.equal(calculateTraceGain({difficulty: 1}), 12);
   assert.equal(calculateTraceGain({difficulty: 2}), 15);
   assert.equal(calculateTraceGain({difficulty: 4}), 21);
-  assert.equal(calculateTraceGain({difficulty: 4, comboBonus: 8}), 8);
+  assert.equal(calculateTraceGain({difficulty: 4, comboBonus: 8}), 13);
   assert.equal(calculateTraceGain({difficulty: 99}), 24);
 });
 
@@ -67,4 +67,27 @@ test('starter route across two easy hosts and one medium host stays below lockdo
   const withSingleDecoy = total - 25;
   assert.ok(withSingleDecoy < total);
   assert.ok(withSingleDecoy < 100);
+});
+
+test('operation stances create a real bounded damage and trace tradeoff', () => {
+  const stealth = getOperationStance('stealth');
+  const balanced = getOperationStance('balanced');
+  const overdrive = getOperationStance('overdrive');
+  const options = {port: 80, difficulty: 2, attackLevel: 0, nodeDifficulty: 1};
+  const stealthDamage = calculateExploitDamage({...options, stanceBonus: stealth.damageBonus});
+  const balancedDamage = calculateExploitDamage(options);
+  const overdriveDamage = calculateExploitDamage({...options, stanceBonus: overdrive.damageBonus});
+  assert.ok(stealthDamage < balancedDamage);
+  assert.equal(balancedDamage, calculateExploitDamage({...options, stanceBonus: balanced.damageBonus}));
+  assert.ok(overdriveDamage > balancedDamage);
+  const stealthTrace = calculateTraceGain({difficulty: 2, stanceBonus: stealth.traceBonus});
+  const normalTrace = calculateTraceGain({difficulty: 2});
+  const overdriveTrace = calculateTraceGain({difficulty: 2, stanceBonus: overdrive.traceBonus});
+  assert.ok(stealthTrace < normalTrace);
+  assert.ok(overdriveTrace > normalTrace);
+  assert.ok(calculateTraceGain({difficulty: 99, stanceBonus: 999}) <= 30);
+});
+
+test('unknown operation stance safely falls back to balanced', () => {
+  assert.deepEqual(getOperationStance('unknown'), getOperationStance('balanced'));
 });
