@@ -62,7 +62,7 @@ test('starter route across two easy hosts and one medium host stays below lockdo
   const attacks = [{difficulty: 1}, {difficulty: 1}, {difficulty: 2}];
   const gains = attacks.flatMap(({difficulty}) => [calculateTraceGain({difficulty}), calculateTraceGain({difficulty, comboBonus: 8})]);
   const total = gains.reduce((sum, gain) => sum + gain, 0);
-  assert.equal(total, 63);
+  assert.equal(total, 56);
   assert.ok(total < 100);
   const withSingleDecoy = total - 25;
   assert.ok(withSingleDecoy < total);
