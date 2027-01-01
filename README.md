@@ -5,6 +5,7 @@ RPG de hackers con progresión, nodos, clanes, misiones y chat en tiempo real. L
 ## Funciones
 
 - Crear el perfil de jugador, minar recursos y mejorar scripts.
+- Progresar de nivel con XP del juego: cada nivel requiere `nivel × 100` XP; al subir se conserva el sobrante hacia el siguiente nivel.
 - Explorar y reclamar nodos con resultados calculados en el servidor.
 - Completar operaciones de infiltración en una red ficticia: asegurar tres hosts distintos, alternar exploits por servicio, cambiar de postura táctica (sigilo, equilibrada o sobrecarga), administrar rastreo y señuelo, y solicitar la conquista al servidor.
 - Crear, unir y abandonar clanes; gestionar banco y defensa según permisos.
